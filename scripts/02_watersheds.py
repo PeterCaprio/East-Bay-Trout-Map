@@ -48,10 +48,21 @@ vf=ViewFinder(affine=A(*T[:6]),shape=(r1-r0,c1-c0),crs=__import__('pyproj').CRS(
 R=Raster(z[r0:r1,c0:c1].astype('f8'),vf);G=Grid.from_raster(R)
 d=G.resolve_flats(G.fill_depressions(G.fill_pits(R)));fd=G.flowdir(d);acc=G.accumulation(fd)
 tr=Transformer.from_crs(4326,26910,always_xy=True)
-for n,lon,lat in [('Codornices Creek',-122.3010,37.8826),('Strawberry Creek',-122.2655,37.8713),('Temescal Creek',-122.2560,37.8400),('Lion Creek',-122.1900,37.7625)]:
+for n,lon,lat in [('Codornices Creek',-122.3010,37.8826),('Strawberry Creek',-122.2655,37.8713),('Temescal Creek',-122.2560,37.8400),('Lion Creek',-122.1870,37.7760)]:
     x,y=tr.transform(lon,lat)
     cc=int((x-T.c)/12.5);rr=int((T.f-y)/12.5);k=28
     win=np.asarray(acc)[rr-k:rr+k+1,cc-k:cc+k+1];i,j=np.unravel_index(win.argmax(),win.shape)
+    if n=='Lion Creek':      # no NHD line above the culverts: follow the largest upstream flow accumulation
+        AC=np.asarray(acc);FD=np.asarray(fd);pr,pc=rr-k+i,cc-k+j;path=[(pr,pc)]
+        INTO={(1,0):64,(1,-1):128,(0,-1):1,(-1,-1):2,(-1,0):4,(-1,1):8,(0,1):16,(1,1):32}   # neighbour offset -> D8 code that drains into this cell
+        while True:
+            o=[(AC[pr+a,pc+b],pr+a,pc+b) for (a,b),v in INTO.items() if FD[pr+a,pc+b]==v]
+            if not o or max(o)[0]<.2*2.59e6/156.25:break
+            _,pr,pc=max(o);path.append((pr,pc))
+        from scipy.ndimage import gaussian_filter1d
+        xy=gaussian_filter1d(np.array([(T.c+(b+.5)*12.5,T.f-(a+.5)*12.5) for a,b in path]),1.5,axis=0,mode='nearest')
+        from shapely.geometry import LineString
+        gpd.GeoDataFrame(dict(name=[n]),geometry=[LineString(xy)],crs=26910).to_parquet(P/'lion.parquet');print('Lion line mi',LineString(xy).length/1609.344)
     ca=np.asarray(G.catchment(x=cc-k+j,y=rr-k+i,fdir=fd,xytype='index'))
     g=max((shape(s) for s,v in rf.shapes(ca.astype('u1'),ca.astype(bool),transform=T)),key=lambda a:a.area)
     g=Polygon(g.exterior).buffer(20).buffer(-20)

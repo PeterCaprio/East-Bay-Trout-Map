@@ -12,7 +12,7 @@ tr=Transformer.from_crs(4326,26910,always_xy=True)
 wb=pd.concat([gpd.read_file(R/'data/raw'/d/g,layer='NHDWaterbody',bbox=(-122.5,37.2,-121.4,38.1),columns=['GNIS_Name']) for d,g in [('nhd05','NHDPLUS_H_1805_HU4_GDB.gdb'),('nhd04','NHDPLUS_H_1804_HU4_GDB.gdb')]]).to_crs(26910)
 wb.to_parquet(P/'waterbody.parquet')
 res=lambda n: wb[wb.GNIS_Name==n].union_all()
-DA={'Moraga Creek':(12,25),'Stonybrook Creek':(15,20)}
+DA={'Rimer Creek':(3,7),'Moraga Creek':(12,25),'Stonybrook Creek':(15,20)}
 creek_unnamed=lambda n: not (f.GNIS_Name==n).any()   # four creeks have no name on the NHD line: pick them by location
 def main(name,near=None,names=None):
     """main stem as one line, mouth -> head"""
@@ -76,8 +76,21 @@ add('San Lorenzo Creek','Crow Creek',0,1.0,'reported','ACFCWCD 2002 survey')
 add('Walnut Creek','Bollinger Canyon Creek',1.5,5.5,'reported','CCCWP Water Year 2022 report: resident trout reported, last electrofished 1996')
 add('San Pablo Creek','San Pablo Creek','San Pablo Reservoir',(-122.1960,37.8890),'reported','More than 100 trout seen in 2016 (Bay Nature 2017); reintroduction proposed for 2026')
 add('Alhambra Creek','Alhambra Creek',0,None,'reported','Adults seen in Alhambra Creek 2004 and Franklin Creek 2006 (Becker et al. 2007)',names=['Arroyo del Hambre'])
+WC='Walnut Creek Watershed Council petition to the Fish and Game Commission, Aug 2026; Contra Costa County Flood Control; steelhead redds 1989-90 and fry 1990 (HRG 1990 in Leidy et al. 2005)'
+# Drop Structure 1: a 10-13 ft weir, seen as a ~10 ft step in 3DEP at 37.9655,-122.0553, 6.3 mi above Suisun Bay
+add('Walnut Creek','Pacheco Creek',0,None,'passage',WC)
+add('Walnut Creek','Walnut Creek',0,2.9,'present',WC)
+add('Walnut Creek','Pine Creek',0,3.0,'reported','Walnut Creek Watershed Inventory 2013: steelhead in lower Pine Creek; first impassable drop about 3 mi up')
+# --- trout recorded since 1990, extent never measured: whole named creek is marked, no mileage given -----
+add('Walnut Creek','Grayson Creek',0,None,'unmeasured','Walnut Creek Watershed Inventory 2013: steelhead rearing area, passage never surveyed')
+add('San Leandro Creek','Buckhorn Creek','Upper San Leandro Reservoir',None,'unmeasured','EBMUD staff saw spawning in winter 2001-02 (Leidy et al. 2005)')
+add('San Leandro Creek','Rimer Creek',0,None,'unmeasured','EBMUD electrofishing 2018 (Nature Check 2022)',near=(-122.10833,37.82595))
+add('San Leandro Creek','Indian Creek (Moraga)','Upper San Leandro Reservoir',None,'unmeasured','Juveniles and residents recorded 1981-1997 (Leidy et al. 2005)',names=['Indian Creek'],near=(-122.155,37.83))
+add('Alameda Creek','Arroyo Valle','Lake del Valle',None,'unmeasured','Resident trout above Lake Del Valle (Gunther et al. 2000; Smith 2013); none found at survey sites in 1999')
+rows.append(dict(watershed='Lion Creek',creek='Lion Creek',status='unmeasured',miles=0.,geometry=gpd.read_parquet(P/'lion.parquet').geometry.iloc[0],evidence='Trout in Lion Creek 1997 and Horseshoe Creek 1998 (Leidy et al. 2005)'))
 r=gpd.GeoDataFrame(rows,crs=26910);co=gpd.read_parquet(P/'counties.parquet');two=co[co.name.isin(['Alameda','Contra Costa'])].union_all()
 r['miles_in_counties']=r.intersection(two).length/MI
+r.to_parquet(P/'reaches.parquet');r.loc[r.status=='unmeasured',['miles','miles_in_counties']]=np.nan
 r.to_parquet(P/'reaches.parquet');r.to_crs(4326).round({'miles':2,'miles_in_counties':2}).to_file(R/'data'/'trout_reaches.geojson')
 q=r.copy();x=[ (g.coords[0],g.coords[-1]) for g in r.to_crs(4326).geometry]
 for (_,k),e in zip(q.iterrows(),x): print(k.status[:8].ljust(9),k.creek.ljust(24),round(k.miles,2),round(k.miles_in_counties,2),*[tuple(round(v,4) for v in t) for t in e])
